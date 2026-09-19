@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Machine-friendly client for the resident REAPER CLI Bridge."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import sys
+import time
+import urllib.parse
+import uuid
+
+
+def repo_root() -> Path:
+    return Path(__file__).resolve().parents[1]
+
+
+def runtime_root() -> Path:
+    return repo_root() / ".runtime"
+
+
+def encode(value: object) -> str:
+    return urllib.parse.quote(str(value), safe="-._~")
+
+
+def write_request(request_id: str, command: str, args: dict[str, object]) -> None:
+    inbox = runtime_root() / "inbox"
+    inbox.mkdir(parents=True, exist_ok=True)
+    final = inbox / f"{request_id}.req"
+    temp = inbox / f".{request_id}.{os.getpid()}.tmp"
+    fields: list[tuple[str, object]] = [("id", request_id), ("command", command)]
+    fields.extend(sorted(args.items()))
+    body = "".join(f"{key}\t{encode(value)}\n" for key, value in fields)
+    temp.write_text(body, encoding="utf-8")
+    os.replace(temp, final)
+
+
+def wait_response(request_id: str, timeout: float) -> dict:
+    path = runtime_root() / "responses" / f"{request_id}.json"
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            text = path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            time.sleep(0.02)
+            continue
+        try:
+            payload = json.loads(text)
+        finally:
+            try:
+                path.unlink()
+            except FileNotFoundError:
+                pass
+        return payload
+    raise TimeoutError(
+        f"bridge response timed out after {timeout:.2f}s; run bin/reaper-cli-bootstrap"
+    )
+
+
+def request(command: str, args: dict[str, object], timeout: float) -> dict:
+    request_id = uuid.uuid4().hex
+    write_request(request_id, command, args)
+    return wait_response(request_id, timeout)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="reaper-cli")
+    parser.add_argument("--timeout", type=float, default=3.0)
+    parser.add_argument("--compact", action="store_true", help="emit one-line JSON")
+    sub = parser.add_subparsers(dest="group", required=True)
+
+    sub.add_parser("ping")
+    sub.add_parser("status")
+
+    transport = sub.add_parser("transport")
+    transport.add_argument("action", choices=["play", "pause", "stop", "goto-start"])
+
+    cursor = sub.add_parser("cursor")
+    cursor_sub = cursor.add_subparsers(dest="cursor_action", required=True)
+    cursor_sub.add_parser("get")
+    cursor_set = cursor_sub.add_parser("set")
+    cursor_set.add_argument("seconds", type=float)
+
+    project = sub.add_parser("project")
+    project.add_argument("action", choices=["save"])
+
+    bridge = sub.add_parser("bridge")
+    bridge.add_argument("action", choices=["stop"])
+    return parser
+
+
+def command_from_args(args: argparse.Namespace) -> tuple[str, dict[str, object]]:
+    if args.group in {"ping", "status"}:
+        return args.group, {}
+    if args.group == "transport":
+        action = args.action.replace("-", "_")
+        return f"transport.{action}", {}
+    if args.group == "cursor":
+        if args.cursor_action == "get":
+            return "cursor.get", {}
+        return "cursor.set", {"seconds": args.seconds}
+    if args.group == "project":
+        return "project.save", {}
+    if args.group == "bridge":
+        return "bridge.stop", {}
+    raise AssertionError("unreachable")
+
+
+def main() -> int:
+    parser = build_parser()
+    args = parser.parse_args()
+    command, params = command_from_args(args)
+    try:
+        payload = request(command, params, args.timeout)
+    except (TimeoutError, OSError, json.JSONDecodeError) as exc:
+        payload = {"ok": False, "error": str(exc), "command": command}
+    indent = None if args.compact else 2
+    print(json.dumps(payload, indent=indent, sort_keys=True))
+    return 0 if payload.get("ok") else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
