@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 from pathlib import Path
 import sys
@@ -25,12 +26,13 @@ def encode(value: object) -> str:
     return urllib.parse.quote(str(value), safe="-._~")
 
 
-def write_request(request_id: str, command: str, args: dict[str, object]) -> None:
+def write_request(request_id: str, command: str, args: dict[str, object], expires_at: float) -> None:
     inbox = runtime_root() / "inbox"
     inbox.mkdir(parents=True, exist_ok=True)
     final = inbox / f"{request_id}.req"
     temp = inbox / f".{request_id}.{os.getpid()}.tmp"
-    fields: list[tuple[str, object]] = [("id", request_id), ("command", command)]
+    fields: list[tuple[str, object]] = [("id", request_id), ("command", command),
+                                        ("expires_at", expires_at)]
     fields.extend(sorted(args.items()))
     body = "".join(f"{key}\t{encode(value)}\n" for key, value in fields)
     temp.write_text(body, encoding="utf-8")
@@ -48,6 +50,8 @@ def wait_response(request_id: str, timeout: float) -> dict:
             continue
         try:
             payload = json.loads(text)
+            if not isinstance(payload, dict) or payload.get("request_id") != request_id:
+                raise ValueError("bridge response request_id mismatch")
         finally:
             try:
                 path.unlink()
@@ -55,14 +59,24 @@ def wait_response(request_id: str, timeout: float) -> dict:
                 pass
         return payload
     raise TimeoutError(
-        f"bridge response timed out after {timeout:.2f}s; run bin/reaper-cli-bootstrap"
+        f"bridge response timed out after {timeout:.2f}s; outcome unknown if already executing; "
+        "inspect status before retrying"
     )
 
 
 def request(command: str, args: dict[str, object], timeout: float) -> dict:
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("timeout must be finite and greater than zero")
+    if command == "cursor.set" and not math.isfinite(float(args["seconds"])):
+        raise ValueError("cursor seconds must be finite")
     request_id = uuid.uuid4().hex
-    write_request(request_id, command, args)
-    return wait_response(request_id, timeout)
+    try:
+        write_request(request_id, command, args, time.time() + timeout)
+        return wait_response(request_id, timeout)
+    finally:
+        # Removing an unclaimed request prevents later execution. This cannot
+        # cancel a request the resident has already read.
+        (runtime_root() / "inbox" / f"{request_id}.req").unlink(missing_ok=True)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -114,7 +128,7 @@ def main() -> int:
     command, params = command_from_args(args)
     try:
         payload = request(command, params, args.timeout)
-    except (TimeoutError, OSError, json.JSONDecodeError) as exc:
+    except (TimeoutError, OSError, ValueError) as exc:
         payload = {"ok": False, "error": str(exc), "command": command}
     indent = None if args.compact else 2
     print(json.dumps(payload, indent=indent, sort_keys=True))

@@ -78,6 +78,22 @@ bin/reaper-cli bridge stop
 
 Every command returns JSON. The default timeout is three seconds and can be changed with `--timeout`.
 
+Requests carry a wall-clock expiry. The resident rejects requests whose deadline
+has passed (or is missing/invalid), and the client removes unanswered inbox files
+on exit. Because the resident clock has whole-second precision, a request may
+expire up to one second early; prefer the default three-second timeout.
+Timeouts must be positive and finite; cursor positions must be finite.
+The client also verifies the response's request ID before accepting it.
+
+A timeout is **not cancellation** of a command already being executed. Its
+outcome may be unknown: inspect status before retrying, especially for pause or
+save. This is not an exactly-once delivery guarantee. Both processes must share
+the same host clock. Wall-clock adjustments can affect expiry.
+
+After updating, stop and reload the resident from REAPER's Action List before
+using the updated client. Older queued requests without expiry are rejected by
+the updated resident; an older resident does not enforce the new deadline.
+
 ## Safety boundary
 
 Version 0.1 exposes only a small allowlist. It does not expose arbitrary action IDs, shell execution, record-arm/record, track deletion, project closing, or other destructive operations. `project save` remains explicit because it changes persistent project state.
@@ -90,7 +106,13 @@ Offline:
 
 ```bash
 tests/test_protocol.py
+python3 tests/test_request_lifecycle.py
 ```
+
+The lifecycle suite tests the actual Python client and, when Lua 5.4 is installed,
+the actual resident script against a mock REAPER API. These checks prove protocol
+behavior, not live DAW or audio operation. Set `LUA` to an interpreter path if it
+is not on `PATH`.
 
 Live integration against the currently running REAPER:
 
