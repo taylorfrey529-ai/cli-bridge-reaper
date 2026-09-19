@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""Prepare or certify the resident REAPER CLI Bridge."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import subprocess
+
+
+def root() -> Path:
+    return Path(__file__).resolve().parents[1]
+
+
+def discover_reaper() -> Path:
+    explicit = os.environ.get("REAPER_BIN")
+    candidates = [
+        Path(explicit) if explicit else None,
+        Path("/mnt/data/ubuntu-desktop-workspace/apps/REAPER/reaper"),
+    ]
+    for candidate in candidates:
+        if candidate and candidate.is_file() and os.access(candidate, os.X_OK):
+            return candidate.resolve()
+    from shutil import which
+
+    found = which("reaper")
+    if found:
+        return Path(found).resolve()
+    raise RuntimeError("REAPER binary not found; set REAPER_BIN")
+
+
+def process_ids(reaper_bin: Path) -> list[int]:
+    target = reaper_bin.resolve()
+    pids: list[int] = []
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            exe = (entry / "exe").resolve(strict=True)
+        except (FileNotFoundError, PermissionError, OSError):
+            continue
+        if exe == target:
+            pids.append(int(entry.name))
+    return sorted(set(pids))
+
+
+def process_environment(pid: int) -> dict[str, str]:
+    env = os.environ.copy()
+    try:
+        raw = Path(f"/proc/{pid}/environ").read_bytes()
+    except (FileNotFoundError, PermissionError, OSError):
+        return env
+    inherited: dict[str, str] = {}
+    for item in raw.split(b"\0"):
+        if not item or b"=" not in item:
+            continue
+        key, value = item.split(b"=", 1)
+        inherited[key.decode(errors="ignore")] = value.decode(errors="ignore")
+    for key in ("HOME", "XDG_CONFIG_HOME", "DISPLAY", "XAUTHORITY"):
+        if inherited.get(key):
+            env[key] = inherited[key]
+    return env
+
+
+def reaper_scripts_dir(env: dict[str, str]) -> Path:
+    if env.get("XDG_CONFIG_HOME"):
+        return Path(env["XDG_CONFIG_HOME"]) / "REAPER" / "Scripts"
+    if env.get("HOME"):
+        return Path(env["HOME"]) / ".config" / "REAPER" / "Scripts"
+    raise RuntimeError("cannot resolve REAPER resource Scripts directory")
+
+
+def install_loader(env: dict[str, str], resident: Path) -> Path:
+    scripts = reaper_scripts_dir(env)
+    scripts.mkdir(parents=True, exist_ok=True)
+    loader = scripts / "cli-bridge-reaper-loader.lua"
+    resident_literal = json.dumps(str(resident.resolve()))
+    error_literal = json.dumps(str((root() / ".runtime" / "loader-error.log").resolve()))
+    content = (
+        "-- Generated launcher for cli-bridge-reaper.\n"
+        "-- The resident remains at its repository path so .runtime resolves\n"
+        "-- beside the checkout rather than beside this REAPER resource script.\n"
+        f"local ok, err = pcall(dofile, {resident_literal})\n"
+        "if not ok then\n"
+        f"  local f = io.open({error_literal}, 'wb')\n"
+        "  if f then f:write(tostring(err), '\\n'); f:close() end\n"
+        "end\n"
+    )
+    if not loader.exists() or loader.read_text(encoding="utf-8") != content:
+        tmp = loader.with_suffix(loader.suffix + ".tmp")
+        tmp.write_text(content, encoding="utf-8")
+        os.replace(tmp, loader)
+    return loader
+
+
+def call_client(*args: str, timeout: float = 1.0) -> dict:
+    cmd = [str(root() / "bin" / "reaper-cli"), "--timeout", str(timeout), "--compact", *args]
+    result = subprocess.run(cmd, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+    if not result.stdout.strip():
+        raise RuntimeError(result.stderr.strip() or "bridge client returned no output")
+    return json.loads(result.stdout)
+
+
+def prove_identity(expected_pids: list[int]) -> dict:
+    samples = [call_client("ping", timeout=1.0) for _ in range(3)]
+    if not all(sample.get("ok") for sample in samples):
+        raise RuntimeError("bridge ping failed")
+    session_ids = {sample.get("session_id") for sample in samples}
+    reaper_pids = {sample.get("reaper_pid") for sample in samples}
+    bridge_roots = {sample.get("bridge_root") for sample in samples}
+    if len(session_ids) != 1 or len(reaper_pids) != 1:
+        raise RuntimeError("bridge identity changed across repeated commands")
+    resident_pid = next(iter(reaper_pids))
+    if expected_pids and resident_pid not in expected_pids:
+        raise RuntimeError(f"bridge reports REAPER pid {resident_pid}, expected one of {expected_pids}")
+    expected_root = str(root().resolve())
+    if bridge_roots != {expected_root}:
+        raise RuntimeError(f"bridge root mismatch: expected {expected_root}, got {sorted(bridge_roots)}")
+    return {
+        "ok": True,
+        "resident_session_id": next(iter(session_ids)),
+        "resident_reaper_pid": resident_pid,
+        "observed_reaper_pids": expected_pids,
+        "bridge_root": expected_root,
+        "runtime_root": str(root().resolve() / ".runtime"),
+        "samples": samples,
+    }
+
+
+def clear_stale_runtime() -> None:
+    runtime = root() / ".runtime"
+    (runtime / "inbox").mkdir(parents=True, exist_ok=True)
+    (runtime / "responses").mkdir(parents=True, exist_ok=True)
+    for path in (runtime / "inbox").glob("*.req"):
+        path.unlink(missing_ok=True)
+    for path in (runtime / "responses").glob("*.json"):
+        path.unlink(missing_ok=True)
+    (runtime / "session.json").unlink(missing_ok=True)
+    (runtime / "loader-error.log").unlink(missing_ok=True)
+
+
+def main() -> int:
+    try:
+        reaper_bin = discover_reaper()
+        pids = process_ids(reaper_bin)
+        if not pids:
+            raise RuntimeError("no running REAPER process found; bootstrap refuses to spawn a new DAW instance")
+
+        resident = root() / "reference" / "reaper_cli_bridge.lua"
+        if not resident.is_file():
+            raise RuntimeError(f"resident bridge not found: {resident}")
+        env = process_environment(pids[0])
+        loader = install_loader(env, resident)
+
+        try:
+            proof = prove_identity(pids)
+            proof.update({
+                "bootstrap": "reused",
+                "reaper_bin": str(reaper_bin),
+                "resident_script": str(resident.resolve()),
+                "loader_script": str(loader.resolve()),
+                "launch_transport": "reaper-resident-action",
+            })
+            print(json.dumps(proof, indent=2, sort_keys=True))
+            return 0
+        except Exception:
+            clear_stale_runtime()
+
+        payload = {
+            "ok": False,
+            "prepared": True,
+            "error": "bridge is not resident in the existing REAPER process",
+            "observed_reaper_pids": pids,
+            "resident_script": str(resident.resolve()),
+            "loader_script": str(loader.resolve()),
+            "bridge_root": str(root().resolve()),
+            "runtime_root": str(root().resolve() / ".runtime"),
+            "next": "Load and run loader_script once in the existing REAPER instance, then rerun bootstrap.",
+        }
+        print(json.dumps(payload, indent=2, sort_keys=True))
+        return 2
+    except Exception as exc:
+        print(json.dumps({"ok": False, "error": str(exc)}, indent=2, sort_keys=True))
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
