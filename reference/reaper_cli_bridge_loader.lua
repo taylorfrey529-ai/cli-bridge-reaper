@@ -1,0 +1,8 @@
+-- Documentation template for the generated loader.
+--
+-- bin/reaper-cli-bootstrap installs a tiny copy into the running REAPER
+-- resource Scripts directory. The generated copy contains an absolute
+-- dofile() path back to reference/reaper_cli_bridge.lua. This is deliberate:
+-- debug source identity remains attached to the repository resident, so its
+-- .runtime directory stays beside the checkout instead of moving into REAPER's
+-- resource directory.
