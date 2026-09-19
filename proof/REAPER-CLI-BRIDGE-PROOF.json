@@ -1,0 +1,19 @@
+{
+  "app_version": "7.79/linux-x86_64",
+  "bootstrap_mode": "reused",
+  "bridge_root": "/mnt/data/cli-bridge-reaper-work",
+  "cursor_restored_to": 4.5,
+  "cursor_test_observed": 1.234,
+  "cursor_test_seconds": 1.234,
+  "launch_transport": "reaper-resident-action",
+  "loader_script": "/mnt/data/ubuntu-desktop-workspace/config/REAPER/Scripts/cli-bridge-reaper-loader.lua",
+  "ok": true,
+  "project": "/mnt/data/ubuntu-desktop-workspace/projects/ASIO-Routing-Project/ASIO-Routing-Project.RPP",
+  "repeat_status_same_reaper_pid": true,
+  "repeat_status_same_session": true,
+  "resident_reaper_pid": 1515,
+  "resident_session_id": "r1515-1995.394720",
+  "runtime_root": "/mnt/data/cli-bridge-reaper-work/.runtime",
+  "tested_at_unix": 1789857515.598565,
+  "track_count": 12
+}
