@@ -134,7 +134,9 @@ end
 
 local function number_arg(req, name)
   local value = tonumber(req[name] or "")
-  if not value then return nil, "invalid numeric argument: " .. name end
+  if not value or value ~= value or value == math.huge or value == -math.huge then
+    return nil, "invalid numeric argument: " .. name
+  end
   return value
 end
 
@@ -143,6 +145,15 @@ local function execute(req)
   local result = state_payload()
   result.request_id = req.id
   result.command = command
+
+  -- os.time has whole-second precision. Reject conservatively within the
+  -- final second rather than execute a command after the caller's deadline.
+  local expires_at = number_arg(req, "expires_at")
+  if not expires_at or os.time() >= math.floor(expires_at) then
+    result.ok = false
+    result.error = "request expired or missing valid expires_at; command not executed"
+    return result
+  end
 
   if command == "ping" or command == "status" then
     return result
@@ -185,9 +196,13 @@ local function response_path(id)
 end
 
 local function process_file(name)
-  if not name:match("%.req$") then return end
+  local file_id = name:match("^([0-9a-f]+)%.req$")
+  if not file_id or #file_id ~= 32 then return end
   local path = inbox .. "/" .. name
   local req, err = read_request(path)
+  if req and req.id ~= file_id then
+    req, err = nil, "request id does not match filename"
+  end
   local response
   if req then
     local ok, value = pcall(execute, req)
