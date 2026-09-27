@@ -18,9 +18,11 @@ Source-grounded staging surface for Cubase 12 LE/AI/Elements automation, DSP-plu
 
 ## Current status
 
-`staged-not-installed`
+`installed-first-launch-blocked-wine-dcomposition`
 
-This branch does not claim Cubase has been installed or validated under Wine/Linux. Narrative source claims are treated as design intent until re-exercised in the current workbench.
+Cubase LE/AI/Elements 12.0.70 and Steinberg Generic Lower Latency ASIO Driver 1.0.30 were installed successfully into an isolated Wine 11.17 win64 prefix on 2026-09-27. Seven VST Sound archives are present. Wine prefix initialization and a 64-bit PE smoke test pass.
+
+First launch reaches Cubase's license-check UI, then `graphics2d` terminates with Steinberg error `0x80004001`. The observed boundary matches vanilla Wine 11.17, where `DCompositionCreateDevice`, `DCompositionCreateDevice2`, and `DCompositionCreateDevice3` return `E_NOTIMPL`. No licensing or activation bypass is used.
 
 ## Design direction
 
