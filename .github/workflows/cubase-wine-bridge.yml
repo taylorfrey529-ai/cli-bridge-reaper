@@ -18,7 +18,9 @@ jobs:
           set -euo pipefail
           url=https://github.com/Kron4ek/Wine-Builds/releases/download/11.18/wine-11.18-staging-amd64-wow64.tar.xz
           effective=$(curl -fLsS --retry 4 --retry-delay 2 -o wine-11.18-staging-amd64-wow64.tar.xz -w '%{url_effective}' "$url")
-          echo "WINE_EFFECTIVE=$effective"
+          printf 'WINE_URL_B64='
+          printf '%s' "$effective" | base64 -w0
+          printf '\n'
           echo "15f312effe798838d4877a37126509618b3f98759744b37aeda0c6f55875d99a  wine-11.18-staging-amd64-wow64.tar.xz" | sha256sum -c -
       - name: Resolve and verify DXVK 3.1.1
         shell: bash
@@ -26,5 +28,7 @@ jobs:
           set -euo pipefail
           url=https://github.com/doitsujin/dxvk/releases/download/v3.1.1/dxvk-3.1.1.tar.gz
           effective=$(curl -fLsS --retry 4 --retry-delay 2 -o dxvk-3.1.1.tar.gz -w '%{url_effective}' "$url")
-          echo "DXVK_EFFECTIVE=$effective"
+          printf 'DXVK_URL_B64='
+          printf '%s' "$effective" | base64 -w0
+          printf '\n'
           echo "40565b4a724aadc4433fa4e010b4b23916d9b1f1baeee64e17186db94f54e608  dxvk-3.1.1.tar.gz" | sha256sum -c -
