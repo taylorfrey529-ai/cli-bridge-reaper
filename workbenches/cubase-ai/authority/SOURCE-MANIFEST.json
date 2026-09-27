@@ -59,6 +59,16 @@
     "taylorfrey529-ai/reaper-golden-master",
     "taylorfrey529-ai/cli-bridge-reaper"
   ],
-  "runtime_status": "staged-not-installed",
+  "runtime_status": "installed-first-launch-blocked-wine-dcomposition",
+  "install_validation": {
+    "date": "2026-09-27",
+    "wine": "11.17 portable new-WoW64",
+    "wine_prefix": "/mnt/data/Cubase-AI-Workbench/workspace/wine/cubase12-prefix",
+    "main_msi_rc": 0,
+    "asio_msi_rc": 0,
+    "vst_sound_files": 7,
+    "first_launch": "reaches Cubase license-check UI; graphics2d terminates with 0x80004001",
+    "blocker": "Vanilla Wine 11.17 DCompositionCreateDevice* returns E_NOTIMPL."
+  },
   "claims_policy": "Narrative source claims are design intent until revalidated in the current workbench."
 }
