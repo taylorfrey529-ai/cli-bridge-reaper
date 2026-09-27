@@ -59,7 +59,7 @@
     "taylorfrey529-ai/reaper-golden-master",
     "taylorfrey529-ai/cli-bridge-reaper"
   ],
-  "runtime_status": "installed-first-launch-blocked-wine-dcomposition",
+  "runtime_status": "graphics-resolved-license-required",
   "install_validation": {
     "date": "2026-09-27",
     "wine": "11.17 portable new-WoW64",
@@ -67,8 +67,24 @@
     "main_msi_rc": 0,
     "asio_msi_rc": 0,
     "vst_sound_files": 7,
-    "first_launch": "reaches Cubase license-check UI; graphics2d terminates with 0x80004001",
-    "blocker": "Vanilla Wine 11.17 DCompositionCreateDevice* returns E_NOTIMPL."
+    "vulkan": {
+      "sdk": "1.4.321.1",
+      "mesa": "25.2.8",
+      "device": "llvmpipe",
+      "x11_display": ":88",
+      "presentation_smoke": "pass"
+    },
+    "graphics_compat": {
+      "directcomposition_shim_sha256": "bdb62fa1b2b831ebcb513df45179b9780cea9cdf6e2e6977bb8d644eeb0d1642",
+      "cubase_original_exe_sha256": "bd127d3515547e6fbc09f3eb9db82f4fbdaf39989d9788384ace51b4af48586b",
+      "cubase_patched_exe_sha256": "0d27f6aceb50ac7e03c3baf2b4e9576190fc5be272a34f00f60bab99b2cf4ed0",
+      "prior_error": "graphics2d 0x80004001 / DirectComposition E_NOTIMPL",
+      "prior_error_status": "resolved through license-check boundary",
+      "wct_redirect": "CloseThreadWaitChainSession -> CloseEventLog"
+    },
+    "first_launch": "reaches Checking Licenses without Wine debugger or graphics2d termination",
+    "current_boundary": "No valid License found. The program will quit now.",
+    "licensing_policy": "No activation or entitlement bypass attempted."
   },
-  "claims_policy": "Narrative source claims are design intent until revalidated in the current workbench."
+  "claims_policy": "Full project-window rendering and audio operation remain unvalidated until a legitimate Cubase license is available to the Wine prefix."
 }
