@@ -18,11 +18,22 @@ Source-grounded staging surface for Cubase 12 LE/AI/Elements automation, DSP-plu
 
 ## Current status
 
-`installed-first-launch-blocked-wine-dcomposition`
+`graphics-resolved-license-required`
 
-Cubase LE/AI/Elements 12.0.70 and Steinberg Generic Lower Latency ASIO Driver 1.0.30 were installed successfully into an isolated Wine 11.17 win64 prefix on 2026-09-27. Seven VST Sound archives are present. Wine prefix initialization and a 64-bit PE smoke test pass.
+Cubase LE/AI/Elements 12.0.70 and Steinberg Generic Lower Latency ASIO Driver 1.0.30 are installed in an isolated Wine 11.17 win64 prefix. Seven VST Sound archives are present.
 
-First launch reaches Cubase's license-check UI, then `graphics2d` terminates with Steinberg error `0x80004001`. The observed boundary matches vanilla Wine 11.17, where `DCompositionCreateDevice`, `DCompositionCreateDevice2`, and `DCompositionCreateDevice3` return `E_NOTIMPL`. No licensing or activation bypass is used.
+The graphics path is now verified through the license-check boundary:
+
+- Vulkan SDK 1.4.321.1: PASS
+- Mesa 25.2.8 llvmpipe: PASS
+- X11 Vulkan presentation on `:88`: PASS
+- Wine 11.17 DirectComposition `0x80004001` / `graphics2d` startup failure: no longer occurs
+- Wine `CloseThreadWaitChainSession` hard-stub crash: neutralized with a single reversible import redirect
+- Cubase reaches **Checking Licenses...** without a Wine debugger crash
+
+Cubase then displays **“No valid License found. The program will quit now.”** The supplied installer media contains no Steinberg Activation Manager/Licensing payload. No activation, entitlement, or licensing bypass is used.
+
+Full project-window rendering, plug-in hosting, and audio validation therefore remain gated on a legitimate Cubase license being available to this Wine prefix.
 
 ## Design direction
 
@@ -34,4 +45,4 @@ The workbench inherits safety/continuity patterns from:
 - `taylorfrey529-ai/reaper-golden-master`
 - `taylorfrey529-ai/cli-bridge-reaper`
 
-No Steinberg binaries, activation material, or VST Sound payloads belong in Git history.
+No Steinberg binaries, activation material, VST Sound payloads, or patched proprietary executables belong in Git history.
