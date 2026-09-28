@@ -1,55 +1,49 @@
 # Host egress request — Cubase AI Workbench
 
-The guest cannot open host-level networking because it does not have `CAP_NET_ADMIN`.
+Validated 2026-09-27.
 
-## Required transport
+## Current guest boundary
 
-- DNS: UDP/TCP 53 to the configured resolver.
-- HTTPS: outbound TCP 443.
-- Policy form: hostname/SNI allowlist, not fixed-IP pinning.
+The workspace has a default route and resolver configured, but the container is provisioned with:
 
-## Required destinations
+- `NETWORK=caas_packages_only`
+- `START_PROXY=false`
+- `CUA_DD_MITMPROXY=false`
+- empty HTTP/HTTPS proxy variables
+- no `CAP_NET_ADMIN`
+- no mounted mitmproxy upstream configuration
+- no approved browser relay available to the guest
 
-### Steinberg
-- `signin.steinberg.net`
-- `account.steinberg.net`
-- `www.steinberg.net`
-- `o.steinberg.net`
-- `download.steinberg.net`
+Direct DNS and outbound TCP/443 both fail. This is a host/container policy boundary, not a Cubase, Wine, Vulkan, Qt, or Steinberg Activation Manager defect.
+
+## Required host-side transport
+
+Expose either:
+
+1. direct DNS (UDP/TCP 53) plus outbound TCP 443 for the approved hostname/SNI allowlist, or
+2. an approved HTTP(S) CONNECT or SOCKS proxy reachable from the guest.
+
+## Minimum Steinberg allowlist
+
 - `*.steinberg.net`
+- specifically `signin.steinberg.net`, `account.steinberg.net`, `www.steinberg.net`, `o.steinberg.net`, `download.steinberg.net`
 
-### GitHub / release payloads
+## Expanded dependency/download allowlist
+
 - `github.com`
 - `api.github.com`
 - `raw.githubusercontent.com`
 - `release-assets.githubusercontent.com`
 - `objects.githubusercontent.com`
-- `*.githubusercontent.com`
-
-### Ubuntu
 - `archive.ubuntu.com`
 - `security.ubuntu.com`
-- `*.ubuntu.com`
-
-### Optional Microsoft runtime downloads
-- `aka.ms`
-- `download.visualstudio.microsoft.com`
 
 ## Admission gate
 
-Inside the workspace, Internet access is not considered available until all of these are true:
+After host networking changes, run:
 
-1. Steinberg/GitHub/Ubuntu hostnames resolve.
-2. TCP/443 opens to representative destinations.
-3. TLS/HTTP requests succeed from the guest.
-4. Steinberg Activation Manager can reach its online sign-in flow.
+`/mnt/data/ubuntu-desktop-workspace/bin/check-cubase-internet.sh`
 
-## Current result — 2026-09-27
+Internet access is admitted only after representative Steinberg, GitHub, and Ubuntu HTTPS probes pass from inside the guest.
 
-- Configured resolver: `168.63.129.16`
-- `CAP_NET_ADMIN`: unavailable
-- Host proxy: none exposed
-- DNS to required endpoints: FAIL
-- HTTPS to Steinberg/GitHub/Ubuntu: FAIL
-
-This is a host/container egress boundary, not a Cubase/Wine/Vulkan configuration error.
+No guest-side override of disabled platform proxy controls is part of this workbench.
