@@ -1,0 +1,28 @@
+# Cubase AI outbound egress allowlist
+# DNS: UDP/TCP 53 to configured resolver
+# HTTPS: TCP 443, hostname/SNI allowlist
+
+# Steinberg
+signin.steinberg.net
+account.steinberg.net
+www.steinberg.net
+o.steinberg.net
+download.steinberg.net
+*.steinberg.net
+
+# GitHub / Wine / DXVK
+github.com
+api.github.com
+raw.githubusercontent.com
+release-assets.githubusercontent.com
+objects.githubusercontent.com
+*.githubusercontent.com
+
+# Ubuntu
+archive.ubuntu.com
+security.ubuntu.com
+*.ubuntu.com
+
+# Optional Microsoft runtimes
+aka.ms
+download.visualstudio.microsoft.com
